@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PesaPal</title>
+<style>
+:root{--bg:#F2F5F3;--card:#fff;--ink:#16231D;--mute:#5D6B63;--g:#17613F;--r:#B3261E;--line:#D9E1DC}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:88px}
+main{max-width:520px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:0 0 12px;color:var(--g)}
+h2{font-size:17px;margin:20px 0 8px}
+.hero{background:var(--g);color:#fff;border-radius:18px;padding:22px 20px}
+.hero small{opacity:.85}.hero b{display:block;font-size:34px;line-height:1.15;margin-top:4px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.box small{color:var(--mute)}.box b{display:block;font-size:19px;margin-top:2px}
+.in{color:var(--g)}.out{color:var(--r)}
+.item{display:flex;gap:10px;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px}
+.item .t{font-weight:600}.item .m{color:var(--mute);font-size:14px;word-break:break-word}
+.item .a{font-weight:700;white-space:nowrap;text-align:right}
+.acts{display:flex;gap:6px;justify-content:flex-end;margin-top:4px}
+.acts button{font-size:13px;padding:4px 10px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--ink)}
+.empty{color:var(--mute);padding:18px;text-align:center;background:var(--card);border:1px dashed var(--line);border-radius:12px}
+label{display:block;font-weight:600;margin:12px 0 4px}
+input,select{width:100%;font:inherit;padding:13px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink)}
+input:focus,select:focus,button:focus-visible{outline:3px solid #8FC9AE;outline-offset:1px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg button{padding:13px;border-radius:12px;border:2px solid var(--line);background:#fff;font:inherit;font-weight:700;color:var(--mute)}
+.seg button.on.i{border-color:var(--g);color:var(--g);background:#E7F3EC}
+.seg button.on.o{border-color:var(--r);color:var(--r);background:#FBEAE8}
+.primary{width:100%;margin-top:18px;padding:16px;border:0;border-radius:14px;background:var(--g);color:#fff;font:inherit;font-weight:700;font-size:17px}
+.row2{display:flex;gap:8px}.row2 button{white-space:nowrap;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:#fff;font:inherit;font-weight:600}
+#err{color:var(--r);min-height:22px;margin-top:10px;font-weight:600}#ok{color:var(--g)}
+.wk{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.wk button{padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:#fff;font:inherit;font-weight:700}
+.wk button:disabled{opacity:.35}
+.bar{margin:10px 0}.bar .l{display:flex;justify-content:space-between;font-size:15px}
+.bar .tr{height:12px;background:#E3EAE6;border-radius:6px;margin-top:4px;overflow:hidden}
+.bar .f{height:100%;background:var(--r);border-radius:6px}
+nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding-bottom:env(safe-area-inset-bottom,0)}
+nav button{padding:14px 4px;border:0;background:none;font:inherit;font-size:14px;color:var(--mute);font-weight:600}
+nav button.on{color:var(--g);box-shadow:inset 0 3px 0 var(--g)}
+</style>
+</head>
+<body>
+<main><h1>PesaPal</h1><div id="v"></div></main>
+<nav>
+<button data-v="home" onclick="go('home')">Home</button>
+<button data-v="add" onclick="go('add')">Add</button>
+<button data-v="week" onclick="go('week')">Weekly</button>
+<button data-v="hist" onclick="go('hist')">History</button>
+</nav>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>Math.round(n).toLocaleString('en-US')+' RWF';
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const today=()=>iso(new Date());
+const fd=s=>{const[p,q,r]=s.split('-').map(Number);return new Date(p,q-1,r).toLocaleDateString('en-GB',{day:'numeric',month:'short'})};
+const SOURCES=['Salary','Allowance','Gift','Mobile money','Other'];
+let entries=[],cats=['Food','Transport','Airtime/data','Rent','School','Health','Savings','Other'];
+try{const d=JSON.parse(localStorage.getItem('spendwis')||'null');if(d){entries=d.entries||[];cats=d.cats||cats}}catch(e){}
+function persist(){try{localStorage.setItem('spendwis',JSON.stringify({entries,cats}))}catch(e){}}
+const blank=()=>({type:'in',id:null,amount:'',name:'',cat:cats[0],source:'Salary',date:today(),note:''});
+let view='home',form=blank(),wk=0;
+
+function go(v){grab();if(v!=='add'&&form.id)form=blank();view=v;render()}
+function render(){
+  $('#v').innerHTML={home:homeV,add:addV,week:weekV,hist:histV}[view]();
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===view));
+}
+const sum=(l,t)=>l.filter(e=>e.type===t).reduce((a,e)=>a+e.amount,0);
+function itemH(e,acts){
+  const o=e.type==='out';
+  const meta=[o?e.cat:'Money in',fd(e.date),e.note].filter(Boolean).map(esc).join(' | ');
+  return `<div class="item"><div><div class="t">${esc(e.title)}</div><div class="m">${meta}</div></div>
+  <div><div class="a ${o?'out':'in'}">${o?'-':'+'}${fmt(e.amount)}</div>
+  ${acts?`<div class="acts"><button onclick="edit(${e.id})">Edit</button><button onclick="del(${e.id})">Delete</button></div>`:''}</div></div>`;
+}
+function sorted(){return [...entries].sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id)}
+
+function homeV(){
+  const inc=sum(entries,'in'),sp=sum(entries,'out');
+  const last=sorted().slice(0,5);
+  return `<div class="hero"><small>Balance</small><b>${fmt(inc-sp)}</b></div>
+  <div class="two"><div class="box"><small>Money in</small><b class="in">${fmt(inc)}</b></div>
+  <div class="box"><small>Spent</small><b class="out">${fmt(sp)}</b></div></div>
+  <h2>Latest entries</h2>
+  ${last.length?last.map(e=>itemH(e,false)).join(''):'<div class="empty">No entries yet. Tap Add and enter the money you have first.</div>'}`;
+}
+
+function grab(){
+  if(view!=='add'||!$('#amount'))return;
+  form.amount=$('#amount').value;form.date=$('#date').value;form.note=$('#note').value;
+  if(form.type==='out'){form.name=$('#name').value;form.cat=$('#cat').value}else form.source=$('#source').value;
+}
+function setType(t){grab();form.type=t;render()}
+function addCat(){
+  grab();const n=$('#newcat').value.trim();
+  if(n){if(!cats.some(c=>c.toLowerCase()===n.toLowerCase()))cats.push(n);form.cat=cats.find(c=>c.toLowerCase()===n.toLowerCase());persist()}
+  render();
+}
+function addV(){
+  const o=form.type==='out',ed=!!form.id;
+  return `<h2>${ed?'Edit entry':'Add entry'}</h2>
+  <div class="seg"><button class="i ${!o?'on':''}" onclick="setType('in')">Money in</button><button class="o ${o?'on':''}" onclick="setType('out')">Spend</button></div>
+  ${o?`<label for="name">Activity</label><input id="name" placeholder="For example: Lunch" value="${esc(form.name)}">`
+  :`<label for="source">Where did the money come from?</label><select id="source">${SOURCES.map(s=>`<option ${s===form.source?'selected':''}>${s}</option>`).join('')}</select>`}
+  <label for="amount">Amount (RWF)</label><input id="amount" type="number" inputmode="decimal" min="0" step="any" value="${esc(form.amount)}">
+  ${o?`<label for="cat">Category</label><select id="cat">${cats.map(c=>`<option ${c===form.cat?'selected':''}>${esc(c)}</option>`).join('')}</select>
+  <div class="row2" style="margin-top:8px"><input id="newcat" placeholder="New category"><button onclick="addCat()">Add category</button></div>`:''}
+  <label for="date">Date</label><input id="date" type="date" value="${esc(form.date)}">
+  <label for="note">Note (optional)</label><input id="note" value="${esc(form.note)}">
+  <div id="err"></div>
+  <button class="primary" onclick="submitF()">${ed?'Save changes':'Save entry'}</button>`;
+}
+function msg(t,ok){const e=$('#err');e.textContent=t;e.id=ok?'err':'err';e.style.color=ok?'var(--g)':'var(--r)'}
+function submitF(){
+  grab();const amt=parseFloat(form.amount),o=form.type==='out';
+  if(!(amt>0))return msg('Enter an amount above 0.');
+  if(!form.date)return msg('Choose a date.');
+  if(o&&!form.name.trim())return msg('Write the activity, for example “Lunch”.');
+  const e={id:form.id||Date.now(),type:form.type,amount:amt,title:o?form.name.trim():form.source,cat:o?form.cat:'',date:form.date,note:form.note.trim()};
+  const wasEdit=!!form.id;
+  if(wasEdit)entries=entries.map(x=>x.id===e.id?e:x);else entries.push(e);
+  persist();
+  if(wasEdit){form=blank();view='hist';render();return}
+  form={...blank(),type:form.type,date:form.date,cat:form.cat,source:form.source};
+  render();msg('Saved.',true);
+}
+function edit(id){
+  const e=entries.find(x=>x.id===id);if(!e)return;
+  form={type:e.type,id:e.id,amount:String(e.amount),name:e.type==='out'?e.title:'',cat:e.cat||cats[0],source:e.type==='in'?e.title:'Salary',date:e.date,note:e.note||''};
+  if(e.cat&&!cats.includes(e.cat))cats.push(e.cat);
+  view='add';render();scrollTo(0,0);
+}
+function del(id){if(confirm('Delete this entry?')){entries=entries.filter(x=>x.id!==id);persist();render()}}
+function histV(){
+  const l=sorted();
+  return `<h2>History</h2>${l.length?l.map(e=>itemH(e,true)).join(''):'<div class="empty">Nothing here yet.</div>'}`;
+}
+
+function weekV(){
+  const d=new Date();d.setDate(d.getDate()-((d.getDay()+6)%7)+wk*7);
+  const s=iso(d);d.setDate(d.getDate()+6);const e=iso(d);
+  const l=entries.filter(x=>x.date>=s&&x.date<=e);
+  const inc=sum(l,'in'),sp=sum(l,'out');
+  const by={};l.filter(x=>x.type==='out').forEach(x=>by[x.cat]=(by[x.cat]||0)+x.amount);
+  const rows=Object.entries(by).sort((a,b)=>b[1]-a[1]);
+  const big=l.filter(x=>x.type==='out').sort((a,b)=>b.amount-a.amount)[0];
+  return `<div class="wk"><button onclick="wk--;render()">Back</button><b>${fd(s)} to ${fd(e)}</b><button onclick="wk++;render()" ${wk>=0?'disabled':''}>Next</button></div>
+  <div class="hero"><small>Balance this week</small><b>${fmt(inc-sp)}</b></div>
+  <div class="two"><div class="box"><small>Money in</small><b class="in">${fmt(inc)}</b></div><div class="box"><small>Spent</small><b class="out">${fmt(sp)}</b></div></div>
+  <h2>Spending by category</h2>
+  ${rows.length?rows.map(([c,v])=>`<div class="bar"><div class="l"><span>${esc(c)}</span><span>${fmt(v)}</span></div><div class="tr"><div class="f" style="width:${Math.max(3,v/rows[0][1]*100)}%"></div></div></div>`).join(''):'<div class="empty">No spending this week.</div>'}
+  <h2>Biggest expense</h2>
+  ${big?itemH(big,false):'<div class="empty">No expenses this week.</div>'}`;
+}
+render();
+</script>
+</body>
+</html>
